@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VU Auto-Bypass App</title>
+    <style>
+        body { margin: 0; padding: 0; height: 100vh; overflow: hidden; font-family: Arial, sans-serif; }
+        #vu-iframe { width: 100%; height: 100%; border: none; }
+        #status { position: fixed; top: 10px; right: 10px; background: #1a73e8; color: white; padding: 10px; border-radius: 5px; z-index: 10000; display: none; }
+    </style>
+</head>
+<body>
+    <iframe id="vu-iframe" src="https://vulms.vu.edu.pk/"></iframe>
+    <div id="status">Bypass Active</div>
+
+    <script>
+        // Your Original Bypass Script (from buuu.txt - Adapted for Injection)
+        const bypassScript = `
+            (function() {
+                'use strict';
+                if (window.vuBypassLoaded) return;
+                window.vuBypassLoaded = true;
+
+                const log = (msg) => console.log('%c[VU Bypass] ' + msg, 'color: #34a853; font-weight: bold;');
+                const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+                const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+                // Wait for Required Globals (Your Original Logic)
+                const waitForGlobals = () => new Promise(resolve => {
+                    let attempts = 0;
+                    const check = () => {
+                        if (window.$ && window.PageMethods && window.UpdateTabStatus && document.getElementById('hfActiveTab')) {
+                            log('Globals Ready');
+                            resolve();
+                        } else if (attempts++ > 120) { // 60s timeout
+                            log('Timeout - Retrying Later');
+                            resolve();
+                        } else {
+                            setTimeout(check, 500);
+                        }
+                    };
+                    check();
+                });
+
+                // Your Original Video Bypass Function
+                const handleBypassVideo = async () => {
+                    const activeTabId = $("#hfActiveTab").val().replace("tabHeader", "");
+                    const isVideo = $("#hfIsVideo" + activeTabId).val();
+
+                    if (!isVideo || isVideo === "0") {
+                        log('Not a Video Tab');
+                        return false;
+                    }
+
+                    log('Bypassing Video...');
+
+                    const nextTab = document.querySelector(\`li[data-contentid="tab\${activeTabId}"]\`)?.nextElementSibling;
+                    const nextTabId = nextTab?.dataset?.contentid?.replace?.("tab", "") || "-1";
+
+                    const studentId = $("#hfStudentID").val();
+                    const courseCode = $("#hfCourseCode").val();
+                    const enrollmentSemester = $("#hfEnrollmentSemester").val();
+                    const lessonTitle = document.getElementById("MainContent_lblLessonTitle").title.split(":")[0].replace("Lesson", "").trim();
+
+                    let duration = 300; // Fallback
+                    try {
+                        duration = $("#hfIsAvailableOnYoutube" + activeTabId).val() === "True"
+                            ? (window.CurrentPlayer ? window.CurrentPlayer.getDuration() : 300)
+                            : (window.CurrentLVPlayer ? window.CurrentLVPlayer.duration : 300);
+                    } catch (e) {
+                        log('Duration Error: Using Fallback');
+                    }
+
+                    const watchedDuration = randomInt(duration / 3, duration / 2);
+
+                    PageMethods.SaveStudentVideoLog(
+                        studentId, courseCode, enrollmentSemester, lessonTitle,
+                        $("#hfContentID" + activeTabId).val(), watchedDuration, duration,
+                        $("#hfVideoID" + activeTabId).val(), isVideo, window.location.href,
+                        (result) => {
+                            UpdateTabStatus(result, activeTabId, nextTabId);
+                            log('Video Bypassed: ' + watchedDuration + 's / ' + duration + 's');
+                        },
+                        (error) => log('Error: ' + error.get_message())
+                    );
+                    return true;
+                };
+
+                // Your Original Quiz Skip Function
+                const skipAssessmentQuiz = () => {
+                    const activeTabElement = document.getElementById("hfActiveTab");
+                    if (!activeTabElement) return;
+
+                    const numericPart = activeTabElement.value.match(/\\d+/)[0];
+                    const hfIsVideo = "hfIsVideo" + numericPart;
+                    const input = document.getElementById(hfIsVideo);
+
+                    if (input) {
+                        input.value = "1";
+                        log('Quiz Marked Complete');
+                    }
+
+                    setTimeout(() => {
+                        const nextButton = document.getElementById("lbtnNextLesson");
+                        if (nextButton && nextButton.offsetParent !== null) {
+                            nextButton.click();
+                            log('Next Lesson Clicked');
+                        }
+                    }, 1000);
+                };
+
+                // Main Runner (Your Original Flow)
+                const runBypass = async () => {
+                    await waitForGlobals();
+                    await handleBypassVideo();
+                    await wait(1500);
+                    skipAssessmentQuiz();
+                };
+
+                // Auto-Run on Load
+                runBypass();
+
+                // Re-Run on Tab Change (Your Original Polling)
+                let lastTab = null;
+                setInterval(() => {
+                    const currentTab = $("#hfActiveTab")?.val();
+                    if (currentTab && currentTab !== lastTab) {
+                        lastTab = currentTab;
+                        log('Tab Changed - Re-Running');
+                        setTimeout(runBypass, 2000);
+                    }
+                }, 1000);
+
+                // Hook __doPostBack for AJAX (From Your Original Code)
+                if (window.__doPostBack) {
+                    const originalDoPostBack = window.__doPostBack;
+                    window.__doPostBack = function(eventTarget, eventArgument) {
+                        setTimeout(runBypass, 2500);
+                        return originalDoPostBack.call(this, eventTarget, eventArgument);
+                    };
+                }
+
+                log('Original Bypass Script Loaded');
+            })();
+        `;
+
+        // Inject Script into Iframe on Load
+        const iframe = document.getElementById('vu-iframe');
+        const status = document.getElementById('status');
+
+        iframe.onload = () => {
+            status.style.display = 'block';
+            setTimeout(() => status.style.display = 'none', 3000);
+
+            // Inject on every navigation (poll for URL changes)
+            setInterval(() => {
+                try {
+                    const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
+                    if (iframeDoc && iframeDoc.location.href.includes('LessonViewer.aspx')) {
+                        const scriptEl = iframeDoc.createElement('script');
+                        scriptEl.textContent = bypassScript;
+                        iframeDoc.head.appendChild(scriptEl);
+                        console.log('Bypass Injected into Lesson Page');
+                    }
+                } catch (e) {
+                    // Cross-origin ignored - normal for iframes
+                }
+            }, 3000); // Check every 3s
+        };
+    </script>
+</body>
+</html>
